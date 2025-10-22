@@ -1,17 +1,17 @@
-/* bv-chat.plus.js — Buon Vivo chat (verze s obrázky a cenou)
-   Použití v Shoptetu (patička):
-     <script src="https://TVUJ-PROJEKT.vercel.app/bv-chat.plus.js"></script>
-
-   Data se načítají ze Shoptetu (products.txt):
-     /user/documents/upload/products.txt
-   Formát položky (minimálně):
-     { name, description, url, image?, price?, category?, tags? }
+/* bv-chat.plus.js — Buon Vivo chat (verze s obrázky, cenou + chytřejší vyhledávání)
+   Změny:
+   - vyhledávání bez diakritiky (bezlepkové == bezlepkove)
+   - automatické tagy: pokud allergens neobsahují 'lepek' => přidá 'bezlepkové', 'bez lepku', 'gluten free'
+   - sladké kategorie přidají tagy 'dezert', 'sladké'
 */
 (function () {
-  // --- NASTAVENÍ CESTY K DATŮM (Shoptet) ---
   const PRODUCT_JSON_URL = '/user/documents/upload/products.txt';
-
   const STATE = { products: [], loaded: false };
+
+  // --- Pomocné: normalizace (bez diakritiky) ---
+  const norm = (s) => (s || '').toString()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
   // ---- Styl ----
   const css = `
@@ -59,11 +59,11 @@
       <button class="bv-chat-close" aria-label="Zavřít">×</button>
     </div>
     <div class="bv-chat-body" id="bv-body">
-      <div class="bv-chat-msg sys">👋 Zeptej se na jídlo („dýně“, „hovězí“, „bezlepkové“). Doporučím 3 nejbližší shody.</div>
+      <div class="bv-chat-msg sys">👋 Zeptej se na jídlo („dýně“, „hovězí“, „bezlepkové“, „dezert“). Doporučím 3 nejbližší shody.</div>
       <div class="bv-chat-msg sys"><span class="bv-pill">Data</span> Načítám produkty…</div>
     </div>
     <div class="bv-chat-input">
-      <input id="bv-input" type="text" placeholder="Např. kuřecí, dýně, bezlepkové…">
+      <input id="bv-input" type="text" placeholder="Např. bezlepkové, dezert, dýně…">
       <button id="bv-send">Poslat</button>
     </div>
   `;
@@ -90,20 +90,45 @@
     if (e.target && e.target.classList && e.target.classList.contains('bv-chat-close')) toggle();
   });
 
-  // ---- Načtení dat (TXT → JSON.parse) ----
+  // ---- Načtení dat ----
   fetch(PRODUCT_JSON_URL, { cache: 'no-store' })
     .then(r => r.ok ? r.text() : Promise.reject(r.status))
     .then(txt => {
       let json = [];
       try { json = JSON.parse(txt); } catch(e) { throw new Error('JSON parse error'); }
-      STATE.products = Array.isArray(json) ? json : (json.items || []);
+      // pre-process: přidej virtuální tagy dle alergenů a kategorií
+      json = (Array.isArray(json) ? json : (json.items || [])).map(it => {
+        const tags = new Set((it.tags || []).map(t => norm(t)));
+        const cat = norm(it.category || '');
+        const allergens = (it.allergens || []).map(norm);
+
+        // Bezlepkové = pokud není alergen 'lepek'
+        if (!allergens.includes('lepek')) {
+          ['bezlepkove','bez lepku','gluten free'].forEach(t => tags.add(t));
+        }
+        // Sladké / dezert — pokud kategorie obsahuje "slad"
+        if (cat.includes('slad')) {
+          ['dezert','sladke','sladke jidlo'].forEach(t => tags.add(t));
+        }
+
+        // Vrať i původní, ale ulož si normalizované pole pro rychlé hledání
+        it.__search_blob = [
+          norm(it.name),
+          norm(it.description),
+          cat,
+          Array.from(tags).join(' ')
+        ].join(' ');
+        it.__tags_norm = Array.from(tags);
+        return it;
+      });
+
+      STATE.products = json;
       STATE.loaded = true;
       const body = bodyGetter();
       if (body) {
         body.insertAdjacentHTML('beforeend', `<div class="bv-chat-msg sys">🔎 Načteno ${STATE.products.length} položek.</div>`);
         body.scrollTop = body.scrollHeight;
       }
-      console.log('[BV chat] products loaded:', STATE.products.length);
     })
     .catch(err => {
       STATE.loaded = false;
@@ -113,29 +138,35 @@
       }
     });
 
-  // ---- Vyhledávání ----
+  // ---- Vyhledávání (bez diakritiky + rozšířené tagy) ----
   function searchProducts(q) {
     if (!STATE.loaded || !STATE.products.length) return [];
-    const t = q.toLowerCase().trim();
-    const val = (x) => (x || '').toString().toLowerCase();
+    const t = norm(q.trim());
+    if (!t) return [];
 
-    function score(item) {
-      const name = val(item.name);
-      const desc = val(item.description);
-      const cats = (item.categories || []).map(val).join(' ');
-      const tags = (item.tags || []).map(val).join(' ');
+    // jednoduché synonymum: bezlepkové/bezlepkove => 'bezlepkove'
+    const synonyms = {
+      'bezlepkove': ['bezlepkove','bez lepku','gluten free','bezlepkovy','bezlepkova','bezlepkova strava','bezlepek'],
+      'dezert': ['dezert','sladke','sladke jidlo','sladky','dezerty']
+    };
+    let tset = new Set([t]);
+    for (const [k, arr] of Object.entries(synonyms)) {
+      if (arr.includes(t)) {
+        arr.forEach(x => tset.add(norm(x)));
+      }
+    }
+
+    function score(it) {
+      const blob = it.__search_blob || '';
       let s = 0;
-      if (name.includes(t)) s += 10;
-      if (desc.includes(t)) s += 5;
-      if (cats.includes(t)) s += 3;
-      if (tags.includes(t)) s += 4;
-      if (name.startsWith(t)) s += 6;
-      t.split(/\s+/).forEach(w => {
-        if (!w) return;
-        if (name.includes(w)) s += 2;
-        if (desc.includes(w)) s += 1;
-        if (tags.includes(w)) s += 2;
+      // boduj každé synonymum
+      tset.forEach(tt => {
+        if (blob.includes(tt)) s += 8;
+        if ((it.__tags_norm || []).some(tag => tag.includes(tt))) s += 4;
       });
+      // zvýhodni shodu na začátku názvu
+      const name = norm(it.name || '');
+      tset.forEach(tt => { if (name.startsWith(tt)) s += 4; });
       return s;
     }
 
@@ -151,14 +182,19 @@
   function renderItems(items) {
     const mk = (h) => {
       const img = h.image ? `<img class="bv-thumb" alt="" src="${h.image}">` : `<div class="bv-thumb"></div>`;
-      const price = h.price ? `<span class="bv-meta"><strong>${h.price}</strong>${h.category ? ' · ' + h.category : ''}</span>` :
-                               (h.category ? `<span class="bv-meta">${h.category}</span>` : '');
+      const iddsi = h.iddsi ? ` · IDDSI: ${h.iddsi}` : '';
+      const price = h.price ? `<span class="bv-meta"><strong>${h.price}</strong>${h.category ? ' · ' + h.category : ''}${iddsi}</span>` :
+                               (h.category || h.iddsi ? `<span class="bv-meta">${[h.category, h.iddsi ? 'IDDSI: '+h.iddsi : ''].filter(Boolean).join(' · ')}</span>` : '');
+      const energy = h.energy ? `<div class="bv-meta">Energetická hodnota: ${h.energy}</div>` : '';
+      const allergens = (h.allergens && h.allergens.length) ? `<div class="bv-meta">Alergeny: ${h.allergens.join(', ')}</div>` : '';
       const desc = (h.description || '').replace(/\s+/g,' ').trim().slice(0, 160);
       return `<li class="bv-item">
         ${img}
         <div class="bv-col">
           <p class="bv-name"><a href="${h.url}" target="_blank" rel="nofollow noopener">${h.name}</a></p>
           ${price || ''}
+          ${energy}
+          ${allergens}
           ${desc ? `<div class="bv-desc">${desc}</div>` : ''}
         </div>
       </li>`;
