@@ -3,7 +3,7 @@
    - Data: https://TVŮJ-PROJEKT.vercel.app/products.json  (lze změnit níže)
 */
 (function () {
-  const PRODUCT_JSON_URL = '/user/documents/products.txt'; // pokud chceš jinou cestu, změň
+  const PRODUCT_JSON_URL = '/user/documents/upload/products.txt'; // pokud chceš jinou cestu, změň
   const STATE = { products: [], loaded: false };
 
   // ---- Styl ----
