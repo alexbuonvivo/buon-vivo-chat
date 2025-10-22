@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Kuřecí prsa & dýně – 6 ks (IDDSI 4)",
+    "description": "Lehce kořeněná kuřecí prsíčka se smetanovou, lehce ořechovou dýní. Výživné jídlo ve skle, IDDSI Level 4.",
+    "url": "https://www.buon-vivo.cz/kureci-prsa-dyne-6ks/"
+  },
+  {
+    "name": "Dlouhý piškot & jablečné pyré – 6 ks",
+    "description": "Dlouhé piškoty se sladkou jablečnou omáčkou. Sladká rakouská klasika, jemná konzistence IDDSI 4.",
+    "url": "https://www.buon-vivo.cz/dlouhy-piskot-jablecne-pyre-6ks/"
+  },
+  {
+    "name": "Jablečný závin & jablečné pyré – 6 ks",
+    "description": "Jablečný závin s jablečnou omáčkou. Jemná polykací strava IDDSI 4, vhodná i jako dezert.",
+    "url": "https://www.buon-vivo.cz/jablecny-zavin-jablecne-pyre-6ks/"
+  },
+  {
+    "name": "Čerstvý sýr & broskev – 6 ks",
+    "description": "Smetanový čerstvý sýr s broskvemi. Sladká varianta, výživná a jemná textura IDDSI 4.",
+    "url": "https://www.buon-vivo.cz/cerstvy-syr-broskev-6ks/"
+  }
+]
